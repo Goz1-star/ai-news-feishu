@@ -1,0 +1,46 @@
+name: Daily AI News
+
+on:
+  schedule:
+    # UTC 01:30 = Asia/Shanghai 09:30
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-ai-news
+  cancel-in-progress: false
+
+jobs:
+  push-digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Collect and push daily digest
+        env:
+          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+          FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
+        run: python -m src.ai_news_feishu --limit 10 --output output/daily-news.json
+
+      - name: Upload debug report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-ai-news-${{ github.run_id }}
+          path: output/daily-news.json
+          if-no-files-found: ignore
+          retention-days: 7
+
